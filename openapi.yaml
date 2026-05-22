@@ -1,0 +1,366 @@
+openapi: 3.0.0
+info:
+  title: VendorWoo API
+  description: AI-Driven B2B Marketplace API
+  version: 1.0.0
+  contact:
+    name: VendorWoo Support
+    url: https://vendorwoo.com/support
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: https://api.vendorwoo.com
+    description: Production
+  - url: http://localhost:3001
+    description: Local Development
+
+paths:
+  /api/auth/register:
+    post:
+      summary: Register a new user
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+                - role
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: user@example.com
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  example: SecurePass123!
+                role:
+                  type: string
+                  enum: [BUYER, SUPPLIER, ADMIN]
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email already exists
+
+  /api/auth/login:
+    post:
+      summary: Login user
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                  refreshToken:
+                    type: string
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/buyer/rfq:
+    post:
+      summary: Create new RFQ
+      tags:
+        - Buyer
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRFQ'
+      responses:
+        '201':
+          description: RFQ created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RFQ'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    get:
+      summary: Get buyer's RFQs
+      tags:
+        - Buyer
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: List of RFQs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RFQ'
+
+  /api/supplier/rfq:
+    get:
+      summary: Get available RFQs for supplier
+      tags:
+        - Supplier
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: List of available RFQs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RFQ'
+
+  /api/supplier/quote/{rfqId}:
+    post:
+      summary: Submit quote for RFQ
+      tags:
+        - Supplier
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: rfqId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuote'
+      responses:
+        '201':
+          description: Quote submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+
+  /api/buyer/checkout:
+    post:
+      summary: Create Stripe checkout session
+      tags:
+        - Payments
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - quoteIds
+              properties:
+                quoteIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Checkout session created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                  checkoutUrl:
+                    type: string
+
+components:
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [BUYER, SUPPLIER, ADMIN]
+        emailVerified:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    RFQ:
+      type: object
+      properties:
+        id:
+          type: string
+        referenceNo:
+          type: string
+        productCategory:
+          type: string
+        productDescription:
+          type: string
+        quantityNeeded:
+          type: integer
+        status:
+          type: string
+          enum: [ADMIN_REVIEW, SUPPLIER_ASSIGNED, QUOTES_RECEIVED, QUOTE_SELECTED, COMPLETED]
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateRFQ:
+      type: object
+      required:
+        - productCategory
+        - productDescription
+        - quantityNeeded
+        - deliveryTimeline
+      properties:
+        productCategory:
+          type: string
+        productDescription:
+          type: string
+        quantityNeeded:
+          type: integer
+          minimum: 1
+        budgetRange:
+          type: string
+        deliveryTimeline:
+          type: string
+
+    Quote:
+      type: object
+      properties:
+        id:
+          type: string
+        rfqId:
+          type: string
+        supplierId:
+          type: string
+        unitPrice:
+          type: number
+          format: decimal
+        moq:
+          type: integer
+        deliveryTime:
+          type: integer
+        status:
+          type: string
+          enum: [DRAFT, SUBMITTED, SELECTED, REJECTED, COMPLETED]
+
+    CreateQuote:
+      type: object
+      required:
+        - unitPrice
+        - moq
+        - deliveryTime
+        - leadTime
+        - paymentTerms
+      properties:
+        unitPrice:
+          type: number
+          format: decimal
+          minimum: 0
+        moq:
+          type: integer
+          minimum: 1
+        deliveryTime:
+          type: integer
+        leadTime:
+          type: integer
+        paymentTerms:
+          type: string
+        certifications:
+          type: array
+          items:
+            type: string
+        notes:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: string
+                example: Unauthorized access
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
